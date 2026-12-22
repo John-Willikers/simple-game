@@ -1,0 +1,6 @@
+# Runs on the host, not in Docker: Unity needs the locally installed, licensed editor and the game needs a display.
+[[target]]
+name = "game"
+run_on = "host"
+build = "powershell -NoProfile -ExecutionPolicy Bypass -File .vibe/build.ps1"
+run = "powershell -NoProfile -Command \"Start-Process -Wait -FilePath Builds/Windows/SimpleGame.exe\""

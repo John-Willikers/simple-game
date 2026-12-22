@@ -19,7 +19,10 @@ namespace SimpleGame
         {
             total = FindObjectsByType<FruitItem>(FindObjectsSortMode.None).Length;
             foreach (var table in FindObjectsByType<FruitTable>(FindObjectsSortMode.None))
+            {
                 table.Placed += CountPlaced;
+                table.TakenOff += CountTakenOff;
+            }
             playAgain.onClick.AddListener(StartNewRound);
             hud.ShowProgress(placed, total);
         }
@@ -30,6 +33,12 @@ namespace SimpleGame
             hud.ShowProgress(placed, total);
             if (placed == total)
                 Win();
+        }
+
+        void CountTakenOff()
+        {
+            placed--;
+            hud.ShowProgress(placed, total);
         }
 
         void Win()
