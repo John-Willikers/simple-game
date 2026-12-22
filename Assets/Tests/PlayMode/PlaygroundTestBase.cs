@@ -2,6 +2,7 @@ using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
@@ -14,6 +15,8 @@ namespace SimpleGame.Tests
         protected Keyboard Keyboard;
         protected Mouse Mouse;
         protected FirstPersonController Player;
+        protected PlayerInteractor Interactor;
+        protected GameHud Hud;
 
         [UnitySetUp]
         public IEnumerator LoadPlayground()
@@ -25,6 +28,35 @@ namespace SimpleGame.Tests
             yield return null;
             Player = Object.FindAnyObjectByType<FirstPersonController>();
             Assert.That(Player, Is.Not.Null, "The playground has no player.");
+            Interactor = Player.GetComponent<PlayerInteractor>();
+            Hud = Object.FindAnyObjectByType<GameHud>();
+        }
+
+        /// <summary>Puts the player just south of a target, looking straight at it.</summary>
+        protected IEnumerator LookAt(Vector3 target)
+        {
+            Player.enabled = false;
+            var view = Player.GetComponentInChildren<Camera>().transform;
+            Player.transform.SetPositionAndRotation(new Vector3(target.x, 0f, target.z - 1.3f), Quaternion.identity);
+            view.LookAt(target);
+            Physics.SyncTransforms();
+            yield return null;
+        }
+
+        protected IEnumerator Tap(ButtonControl button)
+        {
+            Input.Press(button);
+            yield return null;
+            Input.Release(button);
+            yield return null;
+        }
+
+        protected static FruitItem[] FruitOnTheGround() => Object.FindObjectsByType<FruitItem>(FindObjectsSortMode.None);
+
+        protected IEnumerator PickUp(FruitItem fruit)
+        {
+            yield return LookAt(fruit.GetComponent<Collider>().bounds.center);
+            yield return Tap(Keyboard.eKey);
         }
 
         [UnityTearDown]

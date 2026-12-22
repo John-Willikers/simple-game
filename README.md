@@ -14,8 +14,14 @@ A small first-person Unity playground.
 | --- | --- |
 | W A S D | Walk |
 | Mouse | Look around |
+| E | Pick up the fruit you look at (you can carry ten) |
+| 1-5 or scroll wheel | Choose which held fruit to use |
 | Esc | Release the cursor |
 | Left click | Lock the cursor again |
+
+## Credits
+
+Fruit models: [Food Kit](https://kenney.nl/assets/food-kit) by Kenney, CC0.
 
 ## Working on it
 
