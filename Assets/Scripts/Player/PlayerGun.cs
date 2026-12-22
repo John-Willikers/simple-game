@@ -1,9 +1,11 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Random = UnityEngine.Random;
 
 namespace SimpleGame
 {
-    /// <summary>Once picked up, fires on left click and blasts fruit around the room.</summary>
+    /// <summary>Once picked up, fires on left click and blasts fruit around the room. Oranges explode.</summary>
     [RequireComponent(typeof(FirstPersonController))]
     public class PlayerGun : MonoBehaviour
     {
@@ -13,6 +15,8 @@ namespace SimpleGame
         const float ShotLift = 4f;
         const float BlastRadius = 0.7f;
         const float BlastSpeed = 5f;
+        const float ExplosionRadius = 1.8f;
+        const float ExplosionSpeed = 8f;
         const float FlashSeconds = 0.05f;
         const float RecoilDistance = 0.12f;
         const float RecoilDegrees = 18f;
@@ -26,11 +30,15 @@ namespace SimpleGame
 
         FirstPersonController controller;
         AudioClip shotSound;
+        AudioClip explosionSound;
         Vector3 restPosition;
         bool acceptedInput;
         float nextShotAt;
         float flashEndsAt;
         float recoil;
+
+        /// <summary>Raised after a shot destroyed a fruit for good.</summary>
+        public event Action FruitDestroyed;
 
         public bool HasGun { get; private set; }
 
@@ -38,10 +46,15 @@ namespace SimpleGame
         {
             controller = GetComponent<FirstPersonController>();
             restPosition = model.transform.localPosition;
-            shotSound = CreateShotSound();
+            shotSound = CreateBangSound("Gunshot", 1f / 3f, 70f, 30f, 14f);
+            explosionSound = CreateBangSound("Explosion", 1f, 45f, 9f, 5f);
         }
 
-        void OnDestroy() => Destroy(shotSound);
+        void OnDestroy()
+        {
+            Destroy(shotSound);
+            Destroy(explosionSound);
+        }
 
         public void Take()
         {
@@ -77,15 +90,33 @@ namespace SimpleGame
                 return;
 
             var center = hit.collider.bounds.center;
-            foreach (var nearby in Physics.OverlapSphere(center, BlastRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            var explodes = target.Type == FruitType.Orange;
+            KnockAround(center, hit.collider, target, explodes ? ExplosionRadius : BlastRadius, explodes ? ExplosionSpeed : BlastSpeed);
+            if (explodes)
+                Explode(target, center);
+            else
+                target.Knock(LaunchDirection() * ShotSpeed + Vector3.up * ShotLift);
+        }
+
+        /// <summary>Knocks away all fruit around the one that was hit.</summary>
+        static void KnockAround(Vector3 center, Collider hit, FruitItem target, float radius, float speed)
+        {
+            foreach (var nearby in Physics.OverlapSphere(center, radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
-                if (nearby == hit.collider)
+                if (nearby == hit)
                     continue;
                 var fruit = LooseFruitFrom(nearby);
                 if (fruit != null && fruit != target)
-                    fruit.Knock(((nearby.bounds.center - center).normalized + Vector3.up) * BlastSpeed);
+                    fruit.Knock(((nearby.bounds.center - center).normalized + Vector3.up) * speed);
             }
-            target.Knock(LaunchDirection() * ShotSpeed + Vector3.up * ShotLift);
+        }
+
+        void Explode(FruitItem fruit, Vector3 center)
+        {
+            FruitExplosion.Spawn(center, fruit.GetComponentInChildren<Renderer>(), muzzleFlash);
+            speaker.PlayOneShot(explosionSound);
+            Destroy(fruit.gameObject);
+            FruitDestroyed?.Invoke();
         }
 
         /// <summary>
@@ -117,19 +148,19 @@ namespace SimpleGame
         }
 
         /// <summary>A short burst of fading noise over a low thump.</summary>
-        static AudioClip CreateShotSound()
+        static AudioClip CreateBangSound(string name, float seconds, float thumpPitch, float noiseFade, float thumpFade)
         {
             const int rate = 44100;
-            var samples = new float[rate / 3];
+            var samples = new float[(int)(rate * seconds)];
             var random = new System.Random(1);
             for (var i = 0; i < samples.Length; i++)
             {
                 var time = i / (float)rate;
-                var noise = ((float)random.NextDouble() * 2f - 1f) * Mathf.Exp(-time * 30f);
-                var thump = Mathf.Sin(2f * Mathf.PI * 70f * time) * Mathf.Exp(-time * 14f);
+                var noise = ((float)random.NextDouble() * 2f - 1f) * Mathf.Exp(-time * noiseFade);
+                var thump = Mathf.Sin(2f * Mathf.PI * thumpPitch * time) * Mathf.Exp(-time * thumpFade);
                 samples[i] = (noise + thump) * 0.4f;
             }
-            var clip = AudioClip.Create("Gunshot", samples.Length, 1, rate, false);
+            var clip = AudioClip.Create(name, samples.Length, 1, rate, false);
             clip.SetData(samples, 0);
             return clip;
         }

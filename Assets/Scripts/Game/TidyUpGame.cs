@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace SimpleGame
 {
-    /// <summary>Counts the fruit placed on tables, and shows the win screen once all fruit in the scene is placed.</summary>
+    /// <summary>Counts the fruit placed on tables, and shows the win screen once all fruit that still exists is placed.</summary>
     public class TidyUpGame : MonoBehaviour
     {
         [SerializeField] FirstPersonController player;
@@ -23,6 +23,7 @@ namespace SimpleGame
                 table.Placed += CountPlaced;
                 table.TakenOff += CountTakenOff;
             }
+            player.GetComponent<PlayerGun>().FruitDestroyed += CountDestroyed;
             playAgain.onClick.AddListener(StartNewRound);
             hud.ShowProgress(placed, total);
         }
@@ -31,8 +32,15 @@ namespace SimpleGame
         {
             placed++;
             hud.ShowProgress(placed, total);
-            if (placed == total)
-                Win();
+            WinIfDone();
+        }
+
+        /// <summary>A destroyed fruit no longer has to be placed, so the round can still be won.</summary>
+        void CountDestroyed()
+        {
+            total--;
+            hud.ShowProgress(placed, total);
+            WinIfDone();
         }
 
         void CountTakenOff()
@@ -41,8 +49,10 @@ namespace SimpleGame
             hud.ShowProgress(placed, total);
         }
 
-        void Win()
+        void WinIfDone()
         {
+            if (placed != total)
+                return;
             player.InputEnabled = false;
             winScreen.SetActive(true);
         }
