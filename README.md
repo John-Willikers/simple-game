@@ -2,6 +2,7 @@
 
 A small first-person Unity playground. Pick up the 25 fruits from the piles and put each one on the table with its
 name. Placing them all wins the round. Or grab the gun from its stand and blast the fruit around the room.
+Oranges explode when shot, and an exploded orange no longer has to be placed.
 
 ## Run it
 

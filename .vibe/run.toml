@@ -4,3 +4,33 @@ name = "game"
 run_on = "host"
 build = "powershell -NoProfile -ExecutionPolicy Bypass -File .vibe/build.ps1"
 run = "powershell -NoProfile -Command \"Start-Process -Wait -FilePath Builds/Windows/SimpleGame.exe\""
+
+# Vibe IDE Unity plugin targets. The play targets need the editor target to be running;
+# game and the test targets run in batch mode and need the Editor closed.
+[[target]]
+name = "editor"
+module = "unity-editor"
+
+[[target]]
+name = "play"
+module = "unity-play"
+
+[[target]]
+name = "play-playground"
+module = "unity-play"
+scene = "Assets/Scenes/Playground.unity"
+
+[[target]]
+name = "editmode-tests"
+module = "unity-test"
+mode = "EditMode"
+results = "Logs/editmode-results.xml"
+
+[[target]]
+name = "playmode-tests"
+module = "unity-test"
+mode = "PlayMode"
+results = "Logs/playmode-results.xml"
+
+# No unity-pipeline target: com.unity.pipeline is already in Packages/manifest.json, pinned to 1.1.0
+# because 1.2.0 does not compile on Unity 6000.3.6f1.

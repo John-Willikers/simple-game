@@ -35,13 +35,64 @@ namespace SimpleGame.Tests
         public IEnumerator AShotFruitFliesOffAndScattersItsPile()
         {
             Gun.Take();
-            var fruit = FruitOnTheGround().OrderByDescending(f => f.transform.position.y).First();
+            var fruit = FruitOnTheGround().Where(f => f.Type != FruitType.Orange).OrderByDescending(f => f.transform.position.y).First();
             var start = fruit.transform.position;
             yield return Shoot(fruit);
             yield return new WaitForSeconds(0.3f);
 
             Assert.That(Vector3.Distance(fruit.transform.position, start), Is.GreaterThan(2f));
             Assert.That(FruitOnTheGround().Count(f => f.IsLoose), Is.GreaterThanOrEqualTo(5));
+        }
+
+        [UnityTest]
+        public IEnumerator AShotOrangeExplodesAndScattersItsPile()
+        {
+            Gun.Take();
+            var orange = TopOrange();
+            yield return Shoot(orange);
+
+            Assert.That(orange == null, "the orange is still there");
+            Assert.That(FruitOnTheGround().Length, Is.EqualTo(24));
+            Assert.That(FruitOnTheGround().Count(f => f.IsLoose), Is.GreaterThanOrEqualTo(4));
+            Assert.That(Hud.Progress, Is.EqualTo("0/24"));
+            Assert.That(Object.FindAnyObjectByType<FruitExplosion>(), Is.Not.Null);
+
+            yield return new WaitForSeconds(1.5f);
+            Assert.That(Object.FindAnyObjectByType<FruitExplosion>(), Is.Null, "the explosion was not cleaned up");
+        }
+
+        [UnityTest]
+        public IEnumerator AShotOrangeOnItsTableExplodes()
+        {
+            Gun.Take();
+            var table = TableFor(FruitType.Orange);
+            table.TryPlace(FruitType.Orange);
+            Assert.That(Hud.Progress, Is.EqualTo("1/25"));
+            yield return null;
+
+            var placed = table.GetComponentsInChildren<Collider>().First(c => c.name.StartsWith("Stack"));
+            yield return LookAt(placed.bounds.center);
+            yield return Tap(Mouse.leftButton);
+
+            Assert.That(table.PlacedCount, Is.EqualTo(0));
+            Assert.That(FruitOnTheGround().Length, Is.EqualTo(25));
+            Assert.That(Hud.Progress, Is.EqualTo("0/24"));
+        }
+
+        [UnityTest]
+        public IEnumerator BlowingUpTheLastMissingOrangeWinsTheRound()
+        {
+            Gun.Take();
+            foreach (var table in Object.FindObjectsByType<FruitTable>(FindObjectsSortMode.None))
+                for (var i = 0; i < (table.Accepts == FruitType.Orange ? 4 : 5); i++)
+                    table.TryPlace(table.Accepts);
+            Assert.That(Hud.Progress, Is.EqualTo("24/25"));
+            Assert.That(GameObject.Find("Win Screen"), Is.Null);
+
+            yield return Shoot(TopOrange());
+
+            Assert.That(Hud.Progress, Is.EqualTo("24/24"));
+            Assert.That(GameObject.Find("Win Screen"), Is.Not.Null);
         }
 
         [UnityTest]
@@ -135,6 +186,9 @@ namespace SimpleGame.Tests
 
         [TearDown]
         public void RestoreTime() => Time.timeScale = 1f;
+
+        static FruitItem TopOrange() =>
+            FruitOnTheGround().Where(f => f.Type == FruitType.Orange).OrderByDescending(f => f.transform.position.y).First();
 
         IEnumerator Shoot(FruitItem fruit)
         {
