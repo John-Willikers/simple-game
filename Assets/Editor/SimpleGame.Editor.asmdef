@@ -1,0 +1,6 @@
+{
+    "name": "SimpleGame.Editor",
+    "rootNamespace": "SimpleGame.EditorTools",
+    "references": ["SimpleGame", "Unity.InputSystem", "UnityEngine.UI"],
+    "includePlatforms": ["Editor"]
+}
