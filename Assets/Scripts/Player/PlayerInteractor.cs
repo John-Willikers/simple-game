@@ -4,8 +4,8 @@ using UnityEngine.InputSystem.Controls;
 
 namespace SimpleGame
 {
-    /// <summary>Lets the player pick up fruit, choose which held fruit to use, and place it on tables.</summary>
-    [RequireComponent(typeof(FirstPersonController))]
+    /// <summary>Lets the player pick up fruit and the gun, choose which held fruit to use, and place it on tables.</summary>
+    [RequireComponent(typeof(FirstPersonController), typeof(PlayerGun))]
     public class PlayerInteractor : MonoBehaviour
     {
         const float Reach = 3f;
@@ -15,12 +15,14 @@ namespace SimpleGame
         [SerializeField] GameHud hud;
 
         FirstPersonController controller;
+        PlayerGun gun;
 
         public PlayerInventory Inventory { get; } = new PlayerInventory();
 
         void Awake()
         {
             controller = GetComponent<FirstPersonController>();
+            gun = GetComponent<PlayerGun>();
             Inventory.Changed += ShowInventory;
         }
 
@@ -38,20 +40,26 @@ namespace SimpleGame
             var target = FindTarget();
             var fruit = target != null ? target.GetComponentInParent<FruitItem>() : null;
             var table = target != null ? target.GetComponentInParent<FruitTable>() : null;
-            hud.SetPrompt(DescribeAction(fruit, table));
+            var gunItem = target != null ? target.GetComponentInParent<GunItem>() : null;
+            hud.SetPrompt(gunItem != null ? "[E] Pick up Gun" : DescribeAction(fruit, table));
 
             if (Keyboard.current == null || !Keyboard.current.eKey.wasPressedThisFrame)
                 return;
             if (fruit != null)
                 PickUp(fruit);
+            else if (gunItem != null)
+                TakeGun(gunItem);
             else if (table != null)
                 PlaceOn(table);
         }
 
         Collider FindTarget()
         {
-            // Fruit colliders are triggers, so the player can walk through a pile without getting stuck.
-            Physics.Raycast(view.position, view.forward, out var hit, Reach, Physics.DefaultRaycastLayers,
+            // Loose fruit can land on or under a table, inside the trigger that makes the table easy to aim at.
+            if (Physics.Raycast(view.position, view.forward, out var hit, Reach, Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore) && hit.collider.GetComponentInParent<FruitItem>() != null)
+                return hit.collider;
+            Physics.Raycast(view.position, view.forward, out hit, Reach, Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Collide);
             return hit.collider;
         }
@@ -71,6 +79,13 @@ namespace SimpleGame
                 Destroy(fruit.gameObject);
             else
                 hud.ShowMessage("Your hands are full!");
+        }
+
+        void TakeGun(GunItem item)
+        {
+            gun.Take();
+            Destroy(item.gameObject);
+            hud.ShowMessage("Left click to shoot!");
         }
 
         void PlaceOn(FruitTable table)
