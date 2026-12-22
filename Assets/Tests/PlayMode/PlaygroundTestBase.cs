@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -26,6 +27,11 @@ namespace SimpleGame.Tests
             Mouse = InputSystem.AddDevice<Mouse>();
             yield return SceneManager.LoadSceneAsync("Playground", LoadSceneMode.Single);
             yield return null;
+            FindSceneObjects();
+        }
+
+        protected void FindSceneObjects()
+        {
             Player = Object.FindAnyObjectByType<FirstPersonController>();
             Assert.That(Player, Is.Not.Null, "The playground has no player.");
             Interactor = Player.GetComponent<PlayerInteractor>();
@@ -52,6 +58,20 @@ namespace SimpleGame.Tests
         }
 
         protected static FruitItem[] FruitOnTheGround() => Object.FindObjectsByType<FruitItem>(FindObjectsSortMode.None);
+
+        protected static FruitTable TableFor(FruitType type)
+        {
+            var table = Object.FindObjectsByType<FruitTable>(FindObjectsSortMode.None).FirstOrDefault(t => t.Accepts == type);
+            Assert.That(table, Is.Not.Null, $"There is no table for {type}.");
+            return table;
+        }
+
+        /// <summary>Looks at a table's top and presses E.</summary>
+        protected IEnumerator UseTable(FruitType type)
+        {
+            yield return LookAt(TableFor(type).transform.position + Vector3.up);
+            yield return Tap(Keyboard.eKey);
+        }
 
         protected IEnumerator PickUp(FruitItem fruit)
         {

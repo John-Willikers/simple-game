@@ -4,6 +4,8 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -24,6 +26,8 @@ namespace SimpleGame.EditorTools
         const float RoomSize = 16f;
         const float WallHeight = 3f;
         const float WallThickness = 0.5f;
+        const float TableHeight = 0.8f;
+        const float TableSpacing = 2.8f;
 
         static readonly FruitType[] FruitTypes = (FruitType[])Enum.GetValues(typeof(FruitType));
 
@@ -42,7 +46,9 @@ namespace SimpleGame.EditorTools
             BuildRoom();
             BuildFruitPiles();
             var hud = BuildHud();
-            BuildPlayer(hud);
+            var player = BuildPlayer(hud);
+            BuildTables();
+            BuildGame(player, hud);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -112,9 +118,7 @@ namespace SimpleGame.EditorTools
             collider.center = model.GetComponentInChildren<Renderer>().bounds.center;
             collider.radius = 0.2f;
 
-            var item = new SerializedObject(root.AddComponent<FruitItem>());
-            item.FindProperty("type").enumValueIndex = (int)type;
-            item.ApplyModifiedPropertiesWithoutUndo();
+            AssignFruitType(root.AddComponent<FruitItem>(), "type", type);
 
             Directory.CreateDirectory(FruitPrefabFolder);
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{FruitPrefabFolder}/{type}.prefab");
@@ -146,7 +150,7 @@ namespace SimpleGame.EditorTools
             _ => 0.32f
         };
 
-        static void BuildPlayer(GameHud hud)
+        static FirstPersonController BuildPlayer(GameHud hud)
         {
             // Spawns by the south wall, looking north over the whole room.
             // On the Ignore Raycast layer, so the player's own body does not block what they aim at.
@@ -168,20 +172,119 @@ namespace SimpleGame.EditorTools
 
             var held = new GameObject("Held Fruit").AddComponent<HeldFruitView>();
             held.transform.SetParent(eyes.transform, false);
-            held.transform.localPosition = new Vector3(0.35f, -0.42f, 0.8f);
+            held.transform.localPosition = new Vector3(0.38f, -0.33f, 0.8f);
             AssignAll(held, "models", FruitTypes.Select(type => AddFruitModel(type, held.transform)).ToArray());
 
-            Assign(player.AddComponent<FirstPersonController>(), "view", eyes.transform);
+            var controller = player.AddComponent<FirstPersonController>();
+            Assign(controller, "view", eyes.transform);
             var interactor = player.AddComponent<PlayerInteractor>();
             Assign(interactor, "view", eyes.transform);
             Assign(interactor, "heldFruit", held);
             Assign(interactor, "hud", hud);
+            return controller;
+        }
+
+        static void BuildTables()
+        {
+            var tables = new GameObject("Tables").transform;
+            var wood = Material("Wood", new Color(0.55f, 0.36f, 0.2f));
+            for (var i = 0; i < FruitTypes.Length; i++)
+                BuildTable(FruitTypes[i], tables, new Vector3((i - 2) * TableSpacing, 0f, 5.5f), wood);
+        }
+
+        static void BuildTable(FruitType type, Transform parent, Vector3 position, Material wood)
+        {
+            var root = new GameObject(type + " Table");
+            root.transform.SetParent(parent, false);
+            root.transform.position = position;
+
+            Block("Top", root.transform, new Vector3(0f, TableHeight - 0.05f, 0f), new Vector3(1.6f, 0.1f, 0.9f), wood);
+            foreach (var x in new[] { -0.7f, 0.7f })
+                foreach (var z in new[] { -0.35f, 0.35f })
+                    Block("Leg", root.transform, new Vector3(x, (TableHeight - 0.1f) / 2f, z), new Vector3(0.1f, TableHeight - 0.1f, 0.1f), wood);
+            BuildSign(type, root.transform, wood);
+
+            // Covers the space above the table too, so aiming at the stacked fruit works.
+            var target = root.AddComponent<BoxCollider>();
+            target.isTrigger = true;
+            target.center = new Vector3(0f, 0.7f, 0f);
+            target.size = new Vector3(1.6f, 1.4f, 0.9f);
+
+            // Bananas lie flat, so the top one has to sit lower to touch the others.
+            var topHeight = type == FruitType.Banana ? 0.08f : 0.22f;
+            var stack = Enumerable.Range(0, 5).Select(i =>
+            {
+                var slot = new GameObject($"Stack {i + 1}");
+                slot.transform.SetParent(root.transform, false);
+                slot.transform.localPosition = Vector3.up * TableHeight + StackOffset(i, type == FruitType.Banana ? 0.12f : 0.2f, topHeight);
+                AddFruitModel(type, slot.transform);
+                slot.SetActive(false);
+                return slot;
+            }).ToArray();
+
+            var table = root.AddComponent<FruitTable>();
+            AssignAll(table, "stack", stack);
+            AssignFruitType(table, "accepts", type);
+        }
+
+        /// <summary>A board behind the table with the fruit's name, and its model on top.</summary>
+        static void BuildSign(FruitType type, Transform table, Material wood)
+        {
+            var board = Material("Sign", new Color(0.95f, 0.9f, 0.78f));
+            Block("Sign Post", table, new Vector3(0f, 0.9f, 0.55f), new Vector3(0.1f, 1.8f, 0.1f), wood);
+            Block("Sign Board", table, new Vector3(0f, 1.8f, 0.5f), new Vector3(1.4f, 0.4f, 0.06f), board);
+
+            var model = new GameObject("Sign Fruit").transform;
+            model.SetParent(table, false);
+            model.localPosition = new Vector3(0f, 2f, 0.5f);
+            AddFruitModel(type, model);
+
+            var canvas = new GameObject("Sign Text").AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var area = (RectTransform)canvas.transform;
+            area.SetParent(table, false);
+            area.localPosition = new Vector3(0f, 1.8f, 0.465f);
+            area.sizeDelta = new Vector2(280f, 80f);
+            area.localScale = Vector3.one * 0.005f;
+            var label = Label("Text", area, new Vector2(0.5f, 0.5f), Vector2.zero, area.sizeDelta, 48);
+            label.text = type.ToString();
+            label.color = new Color(0.2f, 0.13f, 0.08f);
+            Object.DestroyImmediate(label.GetComponent<Outline>());
+        }
+
+        static void BuildGame(FirstPersonController player, GameHud hud)
+        {
+            var events = new GameObject("EventSystem");
+            events.AddComponent<EventSystem>();
+            events.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+
+            var center = new Vector2(0.5f, 0.5f);
+            var winScreen = Panel("Win Screen", hud.transform, center, Vector2.zero, Vector2.zero);
+            winScreen.rectTransform.anchorMin = Vector2.zero;
+            winScreen.rectTransform.anchorMax = Vector2.one;
+            winScreen.color = new Color(0.05f, 0.1f, 0.05f, 0.85f);
+            Label("Title", winScreen.transform, center, new Vector2(0f, 60f), new Vector2(1000f, 80f), 48).text =
+                "You won, you're a good gamer!";
+
+            var face = Panel("Awesome Button", winScreen.transform, center, new Vector2(0f, -50f), new Vector2(240f, 70f));
+            face.color = new Color(0.95f, 0.6f, 0.1f);
+            face.raycastTarget = true;
+            var button = face.gameObject.AddComponent<Button>();
+            Label("Text", face.transform, center, Vector2.zero, face.rectTransform.sizeDelta, 30).text = "Awesome!";
+            winScreen.gameObject.SetActive(false);
+
+            var game = new GameObject("Game").AddComponent<TidyUpGame>();
+            Assign(game, "player", player);
+            Assign(game, "hud", hud);
+            Assign(game, "winScreen", winScreen.gameObject);
+            Assign(game, "playAgain", button);
         }
 
         static GameHud BuildHud()
         {
             var canvas = new GameObject("HUD").AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.gameObject.AddComponent<GraphicRaycaster>();
             var scaler = canvas.gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280f, 720f);
@@ -199,6 +302,7 @@ namespace SimpleGame.EditorTools
             Assign(hud, "prompt", Label("Prompt", canvas.transform, center, new Vector2(0f, -45f), new Vector2(600f, 36f), 22));
             Assign(hud, "message", Label("Message", canvas.transform, center, new Vector2(0f, 110f), new Vector2(900f, 60f), 36));
             Assign(hud, "carried", Label("Carried", canvas.transform, bottom, new Vector2(0f, 92f), new Vector2(200f, 36f), 26));
+            Assign(hud, "progress", Label("Progress", canvas.transform, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(200f, 50f), 34));
             AssignAll(hud, "slots", FruitTypes.Select((type, i) =>
             {
                 var slot = Panel(type + " Slot", canvas.transform, bottom, new Vector2((i - 2) * 170f, 42f), new Vector2(160f, 48f));
@@ -272,6 +376,13 @@ namespace SimpleGame.EditorTools
         {
             var serialized = new SerializedObject(target);
             serialized.FindProperty(field).objectReferenceValue = value;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void AssignFruitType(Object target, string field, FruitType type)
+        {
+            var serialized = new SerializedObject(target);
+            serialized.FindProperty(field).enumValueIndex = (int)type;
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 

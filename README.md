@@ -1,6 +1,7 @@
 # Fruit Tidy-Up
 
-A small first-person Unity playground.
+A small first-person Unity playground. Pick up the 25 fruits from the piles and put each one on the table with its
+name. Placing them all wins the round.
 
 ## Run it
 
@@ -14,8 +15,8 @@ A small first-person Unity playground.
 | --- | --- |
 | W A S D | Walk |
 | Mouse | Look around |
-| E | Pick up the fruit you look at (you can carry ten) |
-| 1-5 or scroll wheel | Choose which held fruit to use |
+| E | Pick up the fruit you look at (you can carry ten), or place the chosen fruit on a table |
+| 1-5 or scroll wheel | Choose which held fruit to place |
 | Esc | Release the cursor |
 | Left click | Lock the cursor again |
 

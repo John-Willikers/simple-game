@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace SimpleGame
 {
-    /// <summary>The on-screen prompt, messages and inventory.</summary>
+    /// <summary>The on-screen prompt, messages, inventory and progress.</summary>
     public class GameHud : MonoBehaviour
     {
         const float MessageSeconds = 2f;
@@ -14,6 +14,7 @@ namespace SimpleGame
         [SerializeField] Text prompt;
         [SerializeField] Text message;
         [SerializeField] Text carried;
+        [SerializeField] Text progress;
         [Tooltip("One panel per FruitType, in enum order, each with a Text child.")]
         [SerializeField] Image[] slots;
 
@@ -22,6 +23,7 @@ namespace SimpleGame
         public string Prompt => prompt.text;
         public string Message => message.text;
         public string Carried => carried.text;
+        public string Progress => progress.text;
 
         public string SlotText(FruitType type) => slots[(int)type].GetComponentInChildren<Text>().text;
 
@@ -33,6 +35,8 @@ namespace SimpleGame
             message.text = text;
             messageEndsAt = Time.time + MessageSeconds;
         }
+
+        public void ShowProgress(int placed, int total) => progress.text = $"{placed}/{total}";
 
         public void ShowInventory(PlayerInventory inventory)
         {
